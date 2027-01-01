@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>打卡</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="打卡">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+@font-face { font-family: "Space Grotesk"; src: url("space-grotesk.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+:root { --ink: #111111; --mute: #595959; --line: #d4d4d4; --hot: #ff5a1f; --paper: #ffffff; color-scheme: light; }
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font: 16px/1.5 "Space Grotesk", "PingFang SC", "Noto Sans CJK SC", sans-serif; -webkit-text-size-adjust: 100%; font-kerning: none; overscroll-behavior: none; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; margin: 0; cursor: pointer; touch-action: manipulation; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 30px; line-height: 1.2; font-weight: 700; text-wrap: balance; }
+h2:focus { outline: none; }
+[hidden] { display: none !important; }
+
+.view { max-width: 480px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top, 0px)) 24px calc(16px + env(safe-area-inset-bottom, 0px)); }
+.top { display: flex; justify-content: space-between; align-items: flex-start; flex: none; }
+.link { min-height: 44px; padding: 0 4px; margin: -4px -4px 0; text-decoration: underline; text-underline-offset: 4px; font-weight: 500; }
+.sub { color: var(--mute); margin-top: 4px; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; padding: 6px 6px 6px 16px; border-radius: 26px; background: var(--ink); color: var(--paper); flex: none; }
+.bar button { min-height: 40px; padding: 0 18px; border-radius: 20px; background: var(--hot); color: var(--ink); font-weight: 700; }
+.warn { background: #ffe1d5; color: var(--ink); padding: 12px 16px; border-radius: 16px; }
+
+/* 今天 */
+#today { height: 100dvh; display: flex; flex-direction: column; }
+.chart { position: relative; flex: 1; min-height: 150px; margin-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; border-bottom: 3px solid var(--ink); padding-top: 28px; }
+.goal { position: absolute; left: 0; right: 0; top: 28px; border-top: 1px solid var(--line); }
+.goal span { position: absolute; right: 0; bottom: 2px; font-size: 14px; line-height: 20px; color: var(--mute); }
+.col { position: relative; }
+.grow { position: absolute; left: 0; bottom: 0; width: 34px; height: 0; min-height: 34px; border-radius: 17px 17px 0 0; background: var(--ink); transition: height .5s cubic-bezier(.2, .8, .2, 1); }
+.grow i { position: absolute; left: 5px; top: 5px; width: 24px; height: 24px; border-radius: 50%; background: var(--hot); transform: scale(0); transition: transform .3s .15s; }
+.col.done .grow i { transform: none; }
+.col.zero .grow { background: transparent; height: 0 !important; }
+.col.zero .grow::before { content: ""; position: absolute; left: 7px; bottom: 7px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #8a8a8a; }
+.col.mile .grow { background: var(--hot); }
+.col.mile .grow i { background: var(--ink); }
+.best { position: absolute; left: 0; display: flex; align-items: center; gap: 6px; height: 22px; margin-bottom: -11px; font-size: 14px; color: var(--mute); white-space: nowrap; }
+.best::before { content: ""; width: 38px; border-top: 2px dashed #8a8a8a; }
+.stats { flex: none; padding-top: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.stat { display: flex; flex-direction: column; }
+.stat b { font-size: 17px; line-height: 24px; }
+.num { display: flex; align-items: baseline; gap: 4px; height: 64px; }
+.num span { font-size: 60px; line-height: 64px; font-weight: 700; }
+.num.wide span { font-size: 42px; }
+.last { font-size: 14px; line-height: 20px; min-height: 20px; color: var(--mute); white-space: nowrap; }
+.tick { margin-top: 8px; height: 56px; border-radius: 28px; background: var(--hot); font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.tick:active { transform: scale(.97); }
+.tick.on { background: var(--paper); border: 2px solid var(--ink); }
+.note { min-height: 40px; font-size: 14px; color: var(--mute); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 记录 */
+.lines { margin-top: 12px; }
+.scroll { overflow-x: auto; margin: 0 -24px; padding: 0 24px; scrollbar-width: none; }
+.scroll::-webkit-scrollbar { display: none; }
+.track { position: relative; }
+.row { padding-top: 14px; }
+.head { position: sticky; left: 0; width: var(--w); display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.head h2 { font-size: 17px; flex: none; }
+.head span { font-size: 14px; color: var(--mute); text-align: right; }
+.runs { position: relative; height: 54px; margin-top: 6px; }
+.run { position: absolute; top: 0; height: 24px; border-radius: 12px; background: var(--ink); }
+.run.live { background: var(--hot); }
+.runs em { position: absolute; top: 28px; font-style: normal; font-size: 15px; line-height: 22px; font-weight: 500; white-space: nowrap; }
+.axis { position: relative; height: 28px; border-top: 2px solid var(--ink); font-size: 14px; line-height: 26px; color: var(--mute); }
+.axis span { position: absolute; white-space: nowrap; }
+.axis .m { border-left: 2px solid var(--ink); height: 12px; padding-left: 6px; }
+.tabs { margin: 24px 0 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tabs button { min-height: 44px; border-radius: 22px; font-size: 15px; }
+.tabs [aria-pressed=true] { background: var(--ink); color: var(--paper); font-weight: 700; }
+.month { display: flex; justify-content: space-between; align-items: center; }
+.month h2 { font-size: 20px; }
+.month button { width: 44px; height: 44px; display: grid; place-items: center; }
+.month button:disabled { opacity: .25; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 6px; justify-items: center; text-align: center; margin-top: 4px; }
+.cal small { font-size: 14px; line-height: 24px; color: var(--mute); }
+.day { width: 44px; max-width: 100%; height: 44px; display: grid; place-items: center; font-size: 16px; font-weight: 500; }
+.day span { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 2px solid transparent; }
+.day.off { color: #767676; }
+.day.on span { background: var(--hot); }
+.day.late span { background: none; border-color: var(--hot); }
+.day.pick span { outline: 2px solid var(--ink); outline-offset: 1px; }
+.info { min-height: 52px; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; overflow-wrap: anywhere; }
+.info button { flex: none; min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--hot); font-weight: 700; }
+.foot { margin-top: 8px; text-align: center; }
+
+/* 弹层 */
+dialog { border: 0; padding: 24px 24px calc(20px + env(safe-area-inset-bottom, 0px)); margin: auto auto 0; width: 100%; max-width: 480px; border-radius: 24px 24px 0 0; background: var(--paper); color: var(--ink); max-height: 90dvh; overflow: auto; }
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+dialog h2 { font-size: 22px; line-height: 1.3; text-wrap: balance; }
+.field { display: block; margin-top: 16px; }
+.field span { display: block; font-size: 15px; margin-bottom: 6px; }
+.field input { width: 100%; height: 48px; border: 2px solid var(--ink); border-radius: 14px; padding: 0 14px; font-size: 17px; background: var(--paper); }
+.big { width: 100%; min-height: 54px; margin-top: 20px; border-radius: 27px; background: var(--ink); color: var(--paper); font-size: 17px; font-weight: 700; }
+.big.hot { background: var(--hot); color: var(--ink); }
+.big:disabled { background: #e4e4e4; color: #6b6b6b; }
+.plain { width: 100%; min-height: 48px; margin-top: 4px; color: var(--mute); text-decoration: underline; text-underline-offset: 4px; }
+.ask { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.ask p small { display: block; font-size: 14px; color: var(--mute); }
+.two { display: flex; gap: 8px; flex: none; }
+.two button { min-height: 44px; min-width: 68px; border-radius: 22px; border: 2px solid var(--ink); font-weight: 500; }
+.two [aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.step { display: flex; align-items: center; gap: 6px; flex: none; }
+.step button { width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 50%; font-size: 22px; line-height: 1; }
+.step input { width: 60px; height: 44px; border: 0; text-align: center; font-size: 24px; font-weight: 700; background: none; }
+.set { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; border-bottom: 1px solid var(--line); width: 100%; text-align: left; }
+.set span { color: var(--mute); font-size: 15px; text-align: right; }
+
+/* 安装说明、第一次打开 */
+.page { min-height: 100dvh; display: flex; flex-direction: column; }
+.page ol { margin: 20px 0; padding-left: 1.4em; font-size: 17px; }
+.page li { margin-bottom: 12px; padding-left: 4px; }
+.pic { width: 100%; max-width: 300px; display: block; margin: 28px 0 24px; }
+.push { margin-top: auto; }
+@media (max-height: 700px) { .num { height: 52px; } .num span { font-size: 48px; line-height: 52px; } .tick { height: 50px; } .pic { max-width: 200px; margin: 16px 0; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<main id="guide" class="view page" hidden>
+  <svg class="pic" viewBox="0 0 300 200" aria-hidden="true"><path d="M20 200V60a24 24 0 0 1 48 0v140zM126 200v-70a24 24 0 0 1 48 0v70zM232 200V98a24 24 0 0 1 48 0v102z" fill="#111111"/><circle cx="44" cy="60" r="16" fill="#ff5a1f"/><circle cx="256" cy="98" r="16" fill="#ff5a1f"/><path d="M0 198.500h300" stroke="#111111" stroke-width="3"/></svg>
+  <h1>先装到手机桌面</h1>
+  <p class="sub">记录只存在桌面图标打开的那个应用里，所以不要在浏览器里打卡。</p>
+  <ol>
+    <li>用 iPhone 的 Safari 打开这个网址</li>
+    <li>点“分享”（可能收在 ··· 里），选“添加到主屏幕”。如果有“作为网页 App 打开”，保持打开</li>
+    <li>联网的时候，从桌面图标打开一次</li>
+  </ol>
+  <button class="big push" id="demoBtn">先看看样子</button>
+  <p class="sub" style="text-align:center;font-size:14px">里面是假数据，不会保存</p>
+</main>
+
+<main id="setup" class="view page" hidden>
+  <h1 id="setupTitle">已经连续几天了？</h1>
+  <p class="sub" id="setupSub"></p>
+  <div id="setupRows" style="margin-top:20px"></div>
+  <div class="push">
+    <p class="sub" id="offlineState" role="status" style="text-align:center"></p>
+    <button class="big hot" id="setupGo" style="margin-top:12px">开始</button>
+    <button class="plain" id="setupBack" hidden>不改了</button>
+  </div>
+</main>
+
+<main id="today" class="view" hidden>
+  <div class="bar" id="updateBar" hidden><span>有新版本</span><button id="updateBtn">更新</button></div>
+  <p class="warn" id="saveWarn" role="alert" hidden>刚才那一下没存进去，请再点一次。如果一直这样，先别删桌面图标，把这一页截图留着。</p>
+  <header class="top">
+    <div><h1 id="date"></h1><p class="sub" id="left" role="status"></p></div>
+    <button class="link" id="toRecord">记录</button>
+  </header>
+  <div class="chart" id="chart"><div class="goal"><span id="goal"></span></div></div>
+  <div class="stats" id="stats"></div>
+</main>
+
+<main id="record" class="view" hidden>
+  <header class="top"><h1>记录</h1><button class="link" id="toToday">今天</button></header>
+  <div class="lines"><div class="scroll" id="scroll" tabindex="0" aria-label="每一轮的长度"><div class="track" id="track"></div></div></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="month"><button id="prevM" aria-label="上个月"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="monthName"></h2><button id="nextM" aria-label="下个月"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  <div class="cal" id="cal"></div>
+  <div class="info" id="info" aria-live="polite"></div>
+  <p class="foot"><button class="link" id="toSettings">设置</button></p>
+</main>
+
+<main id="broken" class="view page" hidden>
+  <h1>记录暂时读不出来</h1>
+  <p class="sub" style="font-size:17px;color:#111111">先不要删桌面图标，原来的记录还在手机里。把这一页截图发给 Claude，或者懂网页的人。</p>
+  <p class="sub" id="brokenWhy" style="overflow-wrap:anywhere"></p>
+</main>
+
+<dialog id="askDlg" aria-labelledby="askTitle">
+  <h2 id="askTitle" tabindex="-1"></h2>
+  <div id="askRows" style="margin-top:8px"></div>
+  <button class="big" id="askOk" disabled>确定</button>
+</dialog>
+
+<dialog id="noteDlg" aria-labelledby="noteTitle">
+  <h2 id="noteTitle" tabindex="-1"></h2>
+  <p class="sub" id="noteTime"></p>
+  <form id="noteForm" method="dialog">
+    <div id="noteFields"></div>
+    <button class="big" id="noteSave">好</button>
+  </form>
+  <button class="plain" id="undoBtn">撤销今天的打卡</button>
+</dialog>
+
+<dialog id="setDlg" aria-labelledby="setTitle">
+  <h2 id="setTitle" tabindex="-1">设置</h2>
+  <div style="margin-top:8px">
+    <div class="set">版本<span id="ver"></span></div>
+    <div class="set">断网使用<span id="offlineInfo"></span></div>
+    <button class="set" id="checkUpd">检查更新<span id="checkInfo" role="status"></span></button>
+    <button class="set" id="editSeed">改起始天数</button>
+    <div id="snapRows"></div>
+  </div>
+  <button class="big" id="setClose">关闭</button>
+</dialog>
+
+<script>
+'use strict';
+/* 版本号：改这里时，sw.js 里的 VERSION 也要改成一样的 */
+const APP_VERSION = '1.0';
+
+/* 习惯。id 定了就不要改，记录是跟着 id 走的。
+   freq 现在都是每天，以后加“每周几次”的习惯时用 {type:'weekly', times:3}。 */
+const HABITS = [
+  { id: 'espresso', name: '浓咖啡', verb: '读了', hint: '记个词', freq: { type: 'daily' }, fields: [{ key: 'word', label: '今天读到的一个词，或一句话' }] },
+  { id: 'diary', name: '日记', verb: '写了', hint: '', freq: { type: 'daily' }, fields: [] },
+  { id: 'reading', name: '阅读', verb: '读了', hint: '记页码', freq: { type: 'daily' }, fields: [{ key: 'book', label: '书名', keep: true }, { key: 'page', label: '读到第几页', num: true }] }
+];
+const MILES = [7, 30, 100, 365];
+const SCALE = [7, 14, 30, 60, 100, 180, 365, 730, 1095, 1825, 3650, 7300, 14600];
+const KEY = 'daka.data', SNAP = 'daka.before-update';
+const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- 日期：一律用手机当地日期，换算成整数天来算 ---------- */
+const pad = n => String(n).padStart(2, '0');
+const toNum = key => { const [y, m, d] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+const toKey = num => new Date(num * 864e5).toISOString().slice(0, 10);
+const todayNum = () => { const d = new Date(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
+const parts = num => { const d = new Date(num * 864e5); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), w: d.getUTCDay() }; };
+const md = num => { const p = parts(num); return p.m + '月' + p.d + '日'; };
+
+/* ---------- 存取 ---------- */
+let demo = false, state = null;
+const blank = () => ({ schema: 1, start: {}, log: {}, no: {} });
+function check(s) {
+  if (!s || typeof s !== 'object' || typeof s.log !== 'object' || typeof s.start !== 'object') throw new Error('记录格式不对');
+  s.no ||= {};
+  for (const h of HABITS) { s.log[h.id] ||= {}; s.no[h.id] ||= {}; }
+  return s;
+}
+function load() {
+  const raw = localStorage.getItem(KEY);
+  return raw === null ? null : check(JSON.parse(raw));
+}
+function save() {
+  if (demo) return true;
+  try {
+    const text = JSON.stringify(state);
+    localStorage.setItem(KEY, text);
+    if (localStorage.getItem(KEY) !== text) throw new Error('read back');
+    $('saveWarn').hidden = true;
+    return true;
+  } catch (e) { $('saveWarn').hidden = false; return false; }
+}
+/* 改动先做在副本上，存成功了才算数 */
+function change(fn) {
+  const before = state;
+  state = JSON.parse(JSON.stringify(state));
+  fn(state);
+  if (!save()) { state = before; return false; }
+  return true;
+}
+
+/* ---------- 规则 ---------- */
+function runsOf(id) {
+  const days = Object.keys(state.log[id]).map(toNum).sort((a, b) => a - b), out = [];
+  for (const n of days) {
+    const r = out[out.length - 1];
+    if (r && r.end === n - 1) { r.end = n; r.len++; } else out.push({ start: n, end: n, len: 1 });
+  }
+  return out;
+}
+/* 昨天没点、还没问过，而且这一轮正等着这个答案 */
+function needAsk(id, t = todayNum()) {
+  const y = t - 1, key = toKey(y);
+  if (state.log[id][key] || state.no[id][key] || !state.start[id]) return false;
+  const first = toNum(state.start[id]);
+  if (y < first) return false;
+  const before = runsOf(id).filter(r => r.end < y).pop();
+  return y === first || (!!before && before.end === y - 1);
+}
+function info(id) {
+  const t = todayNum(), rs = runsOf(id), r = rs[rs.length - 1];
+  const live = !!r && (r.end >= t - 1 || (r.end === t - 2 && needAsk(id, t)));
+  const count = live ? r.len : 0;
+  const prev = live ? rs[rs.length - 2] : r;
+  return { runs: rs, live, count, prev: prev ? prev.len : 0, best: Math.max(0, ...rs.map(x => x.len)), done: !!state.log[id][toKey(t)], total: rs.reduce((a, x) => a + x.len, 0) };
+}
+
+/* ---------- 今天 ---------- */
+const CHECK = '<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M5 15l6 6L23 8" fill="none" stroke="#111111" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function buildToday() {
+  $('chart').insertAdjacentHTML('beforeend', HABITS.map(h => `<div class="col" id="col-${h.id}"><div class="grow"><i></i></div><div class="best" hidden></div></div>`).join(''));
+  $('stats').innerHTML = HABITS.map(h => `<div class="stat"><b>${h.name}</b><div class="num" id="num-${h.id}"><span></span>天</div><p class="last" id="last-${h.id}"></p><button class="tick" id="tick-${h.id}"></button><button class="note" id="note-${h.id}"></button></div>`).join('');
+  for (const h of HABITS) {
+    $('tick-' + h.id).onclick = () => info(h.id).done ? openNote(h) : tick(h);
+    $('note-' + h.id).onclick = () => openNote(h);
+  }
+}
+function drawToday() {
+  const t = todayNum(), p = parts(t), all = HABITS.map(h => ({ h, i: info(h.id) }));
+  $('date').textContent = p.m + '月' + p.d + '日';
+  const todo = all.filter(x => !x.i.done).map(x => x.h.name);
+  $('left').textContent = WEEK[p.w] + (todo.length === 0 ? '，今天都做完了' : todo.length === all.length ? '' : '，还差' + todo.join('和'));
+  const top = Math.max(1, ...all.map(x => Math.max(x.i.best, x.i.count)));
+  const axis = SCALE.find(s => s >= top) || top;
+  $('goal').textContent = axis + ' 天';
+  for (const { h, i } of all) {
+    const col = $('col-' + h.id), grow = col.querySelector('.grow'), best = col.querySelector('.best');
+    col.classList.toggle('zero', !i.count);
+    col.classList.toggle('done', i.done);
+    col.classList.toggle('mile', i.done && MILES.includes(i.count));
+    grow.style.height = i.count / axis * 100 + '%';
+    best.hidden = !(i.best > i.count);
+    best.style.bottom = i.best / axis * 100 + '%';
+    best.textContent = '最长 ' + i.best;
+    const num = $('num-' + h.id);
+    num.firstElementChild.textContent = i.count;
+    num.classList.toggle('wide', i.count > 99);
+    $('last-' + h.id).textContent = i.count < 2 && i.prev ? '上轮 ' + i.prev + ' 天' : i.runs.length > 1 && i.count === i.best ? '最长的一次' : '';
+    const b = $('tick-' + h.id);
+    b.classList.toggle('on', i.done);
+    if (i.done) { b.innerHTML = CHECK; b.setAttribute('aria-label', h.name + '，今天已完成，点开可以记一笔或撤销'); }
+    else { b.textContent = h.verb; b.setAttribute('aria-label', h.name + '，' + h.verb); }
+    const n = $('note-' + h.id), e = state.log[h.id][toKey(t)] || {};
+    n.style.visibility = i.done && h.hint ? 'visible' : 'hidden';
+    n.textContent = h.id === 'reading' ? (e.page ? e.page + ' 页' : e.book || h.hint) : (e.word || h.hint);
+  }
+}
+function tick(h) {
+  const k = toKey(todayNum());
+  change(s => { s.log[h.id][k] = { at: Date.now() }; });
+  drawToday();
+}
+
+/* ---------- 记一笔、撤销 ---------- */
+let noteHabit = null, noteDay = '';
+function openNote(h) {
+  noteDay = toKey(todayNum());
+  const e = state.log[h.id][noteDay];
+  if (!e) return;
+  noteHabit = h;
+  $('noteTitle').textContent = h.name;
+  const d = new Date(e.at);
+  $('noteTime').textContent = '今天 ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ' 打的卡';
+  const lastBook = Object.keys(state.log[h.id]).sort().reverse().map(k => state.log[h.id][k].book).find(Boolean) || '';
+  $('noteFields').innerHTML = h.fields.map(f => `<label class="field" for="f-${f.key}"><span>${f.label}</span><input id="f-${f.key}" ${f.num ? 'inputmode="numeric" maxlength="6"' : 'maxlength="120"'} autocomplete="off" value="${esc(e[f.key] ?? (f.keep ? lastBook : ''))}"></label>`).join('');
+  $('noteSave').textContent = h.fields.length ? '存下' : '好';
+  $('noteDlg').showModal();
+  $('noteTitle').focus();
+}
+$('noteForm').onsubmit = ev => {
+  ev.preventDefault();
+  const h = noteHabit, got = {};
+  for (const f of h.fields) got[f.key] = $('f-' + f.key).value.trim();
+  if (h.fields.length) change(s => { const e = s.log[h.id][noteDay]; if (e) for (const k in got) { if (got[k]) e[k] = got[k]; else delete e[k]; } });
+  $('noteDlg').close();
+  drawToday();
+};
+$('undoBtn').onclick = () => {
+  change(s => { delete s.log[noteHabit.id][noteDay]; });
+  $('noteDlg').close();
+  drawToday();
+};
+$('noteDlg').onclick = ev => { if (ev.target === $('noteDlg')) $('noteDlg').close(); };
+
+/* ---------- 昨天忘了点吗 ---------- */
+let answers = {}, askDay = 0;
+function maybeAsk() {
+  if ($('askDlg').open) { if (askDay === todayNum() - 1) return; $('askDlg').close(); }
+  const list = HABITS.filter(h => needAsk(h.id));
+  if (!list.length) return;
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  answers = {}; askDay = todayNum() - 1;
+  $('askTitle').textContent = '昨天（' + md(askDay) + '）没有打卡，是忘了点吗？';
+  $('askRows').innerHTML = list.map(h => { const c = info(h.id).count; return `<div class="ask" role="group" aria-label="${h.name}"><p>${h.name}<small>${c ? '已连续 ' + c + ' 天' : '昨天是第一天'}</small></p><div class="two"><button data-h="${h.id}" data-v="1" aria-pressed="false">做了</button><button data-h="${h.id}" data-v="0" aria-pressed="false">没做</button></div></div>`; }).join('');
+  $('askOk').disabled = true;
+  $('askOk').onclick = () => {
+    const k = toKey(askDay);
+    const ok = change(s => { for (const h of list) { if (answers[h.id] === '1') s.log[h.id][k] = { at: Date.now(), late: true }; else s.no[h.id][k] = 1; } });
+    if (ok) $('askDlg').close();
+    drawToday();
+  };
+  for (const b of $('askRows').querySelectorAll('button')) b.onclick = () => {
+    answers[b.dataset.h] = b.dataset.v;
+    for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b);
+    $('askOk').disabled = Object.keys(answers).length < list.length;
+  };
+  $('askDlg').showModal();
+  $('askTitle').focus();
+}
+$('askDlg').addEventListener('cancel', ev => ev.preventDefault());
+
+/* ---------- 记录 ---------- */
+let tab = HABITS[0].id, month = null, picked = null;
+function drawRecord() {
+  const t = todayNum(), all = HABITS.map(h => ({ h, i: info(h.id) }));
+  const box = $('scroll'), w = box.clientWidth - 48;
+  const first = Math.min(t - 6, ...all.flatMap(x => x.i.runs.length ? [x.i.runs[0].start] : []));
+  const days = t - first + 1, px = Math.max(w / days, 5), full = days * px;
+  const track = $('track');
+  track.style.width = full + 'px';
+  track.style.setProperty('--w', w + 'px');
+  const rows = all.map(({ h, i }) => {
+    const used = [], labels = [];
+    const order = i.runs.map((r, k) => ({ r, live: i.live && k === i.runs.length - 1 })).sort((a, b) => b.live - a.live || b.r.len - a.r.len);
+    for (const { r } of order) {   // 放不下的短线就不写字，最长的和正在走的优先
+      const text = r.len + ' 天', lw = text.length * 8.5 + 10, x = Math.min((r.start - first) * px, full - lw);
+      if (used.some(([a, b]) => x < b && x + lw > a)) continue;
+      used.push([x, x + lw]);
+      labels.push(`<em style="left:${x}px">${text}</em>`);
+    }
+    const bars = order.map(({ r, live }) => `<div class="run${live ? ' live' : ''}" style="left:${(r.start - first) * px}px;width:${Math.max(r.len * px - (live ? 0 : Math.min(3, px * .3)), 4)}px"></div>`).join('');
+    const say = i.runs.length ? `最长 ${i.best} 天，累计 ${i.total} 天` : '还没开始';
+    return `<section class="row"><div class="head"><h2>${h.name}</h2><span>${say}</span></div><div class="runs">${bars}${labels.join('')}</div></section>`;
+  }).join('');
+  let ticks = '', lastX = -99;
+  for (let n = first + 1; n <= t; n++) { const p = parts(n); const x = (n - first) * px; if (p.d === 1 && x > 62 && x < full - 78 && x - lastX > 60) { ticks += `<span class="m" style="left:${x}px">${p.m === 1 ? p.y + '年' : p.m + '月'}</span>`; lastX = x; } }
+  track.innerHTML = rows + `<div class="axis"><span style="left:0">${md(first)}</span>${ticks}<span style="right:0">今天</span></div>`;
+  box.scrollLeft = full;
+  $('tabs').innerHTML = HABITS.map(h => `<button data-h="${h.id}" aria-pressed="${h.id === tab}">${h.name}</button>`).join('');
+  for (const b of $('tabs').children) b.onclick = () => { tab = b.dataset.h; picked = null; for (const x of $('tabs').children) x.setAttribute('aria-pressed', x === b); drawCal(); };
+  drawCal();
+}
+function drawCal() {
+  const t = todayNum(), now = parts(t);
+  month ||= { y: now.y, m: now.m };
+  const first = Math.round(Date.UTC(month.y, month.m - 1, 1) / 864e5), len = new Date(Date.UTC(month.y, month.m, 0)).getUTCDate();
+  const lead = (parts(first).w + 6) % 7, log = state.log[tab];
+  $('monthName').textContent = (month.y === now.y ? '' : month.y + '年') + month.m + '月';
+  const oldest = Math.min(t, ...HABITS.flatMap(h => Object.keys(state.log[h.id]).map(toNum)));
+  $('prevM').disabled = first <= oldest;
+  $('nextM').disabled = month.y === now.y && month.m === now.m;
+  let html = ['一', '二', '三', '四', '五', '六', '日'].map(x => `<small>${x}</small>`).join('') + '<i></i>'.repeat(lead);
+  for (let d = 0; d < len; d++) {
+    const n = first + d, e = log[toKey(n)];
+    const cls = ['day', e ? (e.late ? 'late' : 'on') : n >= t ? 'off' : '', n === picked ? 'pick' : ''].join(' ');
+    html += `<button class="${cls}" data-n="${n}" ${n > t ? 'disabled' : ''} aria-label="${md(n)}，${e ? '完成' + (e.late ? '，补记' : '') : '没有记录'}"><span>${d + 1}</span></button>`;
+  }
+  $('cal').innerHTML = html;
+  for (const b of $('cal').querySelectorAll('button')) b.onclick = () => { picked = +b.dataset.n; drawCal(); };
+  drawInfo();
+}
+function drawInfo() {
+  const el = $('info'), h = HABITS.find(x => x.id === tab), t = todayNum();
+  el.textContent = '';
+  if (picked === null) return;
+  const e = state.log[tab][toKey(picked)], s = document.createElement('span');
+  const bits = e ? [e.seed ? '用之前的天数接上的' : e.late ? '第二天补记的' : '完成', e.book, e.page && '第 ' + e.page + ' 页', e.word].filter(Boolean) : [picked === t ? '今天还没打卡' : '没有记录'];
+  s.textContent = md(picked) + '：' + bits.join('，');
+  el.append(s);
+  if (!e && picked === t - 1) {       // 只有昨天能补
+    const b = document.createElement('button');
+    b.textContent = '昨天做了，补上';
+    b.onclick = () => { const k = toKey(todayNum() - 1); if (toNum(k) !== picked) { drawRecord(); return; } change(x => { x.log[h.id][k] = { at: Date.now(), late: true }; delete x.no[h.id][k]; }); drawRecord(); };
+    el.append(b);
+  }
+}
+const move = by => { const d = new Date(Date.UTC(month.y, month.m - 1 + by, 1)); month = { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1 }; picked = null; drawCal(); };
+$('prevM').onclick = () => move(-1);
+$('nextM').onclick = () => move(1);
+
+/* ---------- 第一次打开，和改起始天数 ---------- */
+function seedOf(id) { return Object.values(state.log[id]).filter(e => e.seed).length; }
+function openSetup(edit) {
+  $('setupBack').hidden = !edit;
+  $('setupGo').textContent = edit ? '改好了' : '开始';
+  $('setupSub').textContent = edit ? '填开始用这个应用之前，已经连续的天数。之后打的卡不受影响。' : '算到昨天为止。在别处记过的从这里接上，还没开始的留 0。';
+  $('setupRows').innerHTML = HABITS.map(h => `<div class="ask"><label for="seed-${h.id}">${h.name}</label><div class="step"><button data-h="${h.id}" data-by="-1" aria-label="${h.name}减一天">−</button><input id="seed-${h.id}" inputmode="numeric" maxlength="4" value="${edit ? seedOf(h.id) : 0}"><button data-h="${h.id}" data-by="1" aria-label="${h.name}加一天">+</button></div></div>`).join('');
+  for (const b of $('setupRows').querySelectorAll('button')) b.onclick = () => { const i = $('seed-' + b.dataset.h); i.value = Math.max(0, (parseInt(i.value, 10) || 0) + +b.dataset.by); };
+  for (const i of $('setupRows').querySelectorAll('input')) i.onfocus = () => i.select();
+  show('setup');
+}
+$('setupGo').onclick = () => {
+  if (!state) state = check(blank());
+  const ok = change(s => {
+    for (const h of HABITS) {
+      s.start[h.id] ||= toKey(todayNum());
+      const n = Math.min(3650, Math.max(0, parseInt($('seed-' + h.id).value, 10) || 0)), log = s.log[h.id], from = toNum(s.start[h.id]);
+      for (const k in log) if (log[k].seed) delete log[k];
+      for (let d = 1; d <= n; d++) { const k = toKey(from - d); log[k] ||= { seed: true }; }
+    }
+  });
+  if (!ok) { state = localStorage.getItem(KEY) ? state : null; $('offlineState').textContent = '没存进去，请再点一次。'; return; }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  show('today');
+};
+$('setupBack').onclick = () => show('today');
+
+/* ---------- 设置 ---------- */
+function openSettings() {
+  $('ver').textContent = APP_VERSION;
+  $('offlineInfo').textContent = offlineReady ? '可以' : '还没准备好，请联网打开一次';
+  $('checkInfo').textContent = '';
+  let snaps = [];
+  try { snaps = JSON.parse(localStorage.getItem(SNAP) || '[]'); } catch (e) { /* 留底坏了不影响使用 */ }
+  $('snapRows').innerHTML = demo ? '' : snaps.map((s, k) => `<button class="set" data-k="${k}">回到更新前的记录<span>${esc(md(toNum(s.day)))}，${esc(s.version)} 版</span></button>`).join('');
+  for (const b of $('snapRows').children) b.onclick = () => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.lastElementChild.textContent = '那之后的打卡会没有，再点一次确定'; return; }
+    try { const old = check(JSON.parse(snaps[+b.dataset.k].data)); change(s => { for (const k in s) delete s[k]; Object.assign(s, old); }); } catch (e) { b.lastElementChild.textContent = '这份留底读不出来'; return; }
+    $('setDlg').close(); show('today');
+  };
+  $('setDlg').showModal();
+  $('setTitle').focus();
+}
+$('toSettings').onclick = openSettings;
+$('setClose').onclick = () => $('setDlg').close();
+$('setDlg').onclick = ev => { if (ev.target === $('setDlg')) $('setDlg').close(); };
+$('editSeed').onclick = () => { $('setDlg').close(); openSetup(true); };
+
+/* ---------- 离线和更新 ---------- */
+let reg = null, offlineReady = false, lastCheck = 0, updating = false;
+function offlineText() {
+  $('offlineState').textContent = !('serviceWorker' in navigator) ? '' : offlineReady ? '已经存进手机，断网也能用' : '正在存进手机，请先别断网';
+}
+async function startOffline() {
+  offlineText();
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (updating) location.reload(); });
+  try {
+    reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    const watch = w => w && w.addEventListener('statechange', () => { if (w.state === 'installed') showUpdate(); });
+    watch(reg.installing);
+    reg.addEventListener('updatefound', () => watch(reg.installing));
+    showUpdate();
+  } catch (e) { /* 断网时注册会失败，已经装好的照常用 */ }
+  navigator.serviceWorker.ready.then(() => { offlineReady = true; offlineText(); });
+  if (navigator.serviceWorker.controller) { offlineReady = true; offlineText(); }
+}
+function showUpdate() { $('updateBar').hidden = !(reg && reg.waiting && navigator.serviceWorker.controller); }
+async function checkUpdate() {
+  lastCheck = Date.now();
+  if (!reg) reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) throw new Error('no registration');
+  await reg.update();
+  const w = reg.installing;
+  if (w) await new Promise(r => { w.addEventListener('statechange', r); setTimeout(r, 20000); });
+  showUpdate();
+  return !!reg.waiting;
+}
+function applyUpdate() {
+  if (!reg || !reg.waiting) return;
+  if (!demo && state) {
+    try {   // 换版之前先留底，最多留 3 份
+      const snaps = JSON.parse(localStorage.getItem(SNAP) || '[]');
+      snaps.unshift({ day: toKey(todayNum()), version: APP_VERSION, data: JSON.stringify(state) });
+      localStorage.setItem(SNAP, JSON.stringify(snaps.slice(0, 3)));
+    } catch (e) { $('saveWarn').hidden = false; return; }   // 留底没存成就不更新
+  }
+  updating = true;
+  reg.waiting.postMessage('skip');
+}
+$('updateBtn').onclick = applyUpdate;
+$('checkUpd').onclick = async () => {
+  const el = $('checkInfo');
+  el.textContent = '正在查';
+  try { if (await checkUpdate()) { el.textContent = '有新版本'; $('setDlg').close(); show('today'); } else el.textContent = '已经是最新'; }
+  catch (e) { el.textContent = '现在连不上网'; }
+};
+
+/* ---------- 切换页面 ---------- */
+let view = '', shownDay = 0;
+function show(v) {
+  view = v; shownDay = todayNum();
+  for (const id of ['guide', 'setup', 'today', 'record', 'broken']) $(id).hidden = id !== v;
+  scrollTo(0, 0);
+  if (v === 'today') { drawToday(); maybeAsk(); }
+  if (v === 'record') { month = null; picked = null; drawRecord(); }
+}
+$('toRecord').onclick = () => show('record');
+$('toToday').onclick = () => show('today');
+function wake() {          // 放着过了零点，或从后台切回来
+  if (document.hidden) return;
+  if (state && (view === 'today' || view === 'record') && shownDay !== todayNum()) {
+    for (const d of document.querySelectorAll('dialog[open]')) d.close();
+    show('today');
+  }
+  if (Date.now() - lastCheck > 36e5 && navigator.onLine) checkUpdate().catch(() => {});
+}
+document.addEventListener('visibilitychange', wake);
+addEventListener('pageshow', wake);
+setInterval(wake, 20000);
+addEventListener('resize', () => { if (view === 'record') drawRecord(); });
+
+function demoState() {
+  const s = check(blank()), t = todayNum(), put = (id, from, to, extra) => { for (let n = from; n <= to; n++) s.log[id][toKey(t - n)] = { at: Date.now(), ...extra }; };
+  put('espresso', 0, 44); put('diary', 1, 20); put('diary', 22, 44); put('reading', 0, 12); put('reading', 14, 37); put('reading', 39, 44);
+  s.log.reading[toKey(t)].page = '112';
+  for (const h of HABITS) s.start[h.id] = toKey(t - 44);
+  return s;
+}
+$('demoBtn').onclick = () => { demo = true; state = demoState(); show('today'); };
+
+buildToday();
+{
+  const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  startOffline();
+  if (!installed) show('guide');
+  else {
+    try { state = load(); if (state) show('today'); else openSetup(false); }
+    catch (e) { $('brokenWhy').textContent = '原因：' + e.message; show('broken'); }
+  }
+}
+</script>
+</body>
+</html>
